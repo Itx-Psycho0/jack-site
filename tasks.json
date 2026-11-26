@@ -1,0 +1,2570 @@
+{
+ "version": 1,
+ "worlds": [
+  {
+   "id": "backend",
+   "name": "Server Foundry",
+   "project": "Relay",
+   "color": "#feefa4",
+   "ink": "#b68a1d"
+  },
+  {
+   "id": "frontend",
+   "name": "Prism Studio",
+   "project": "Prism",
+   "color": "#a7d8ff",
+   "ink": "#3d7bb0"
+  },
+  {
+   "id": "network",
+   "name": "Packet Pass",
+   "project": "Switchyard",
+   "color": "#c98f9b",
+   "ink": "#8f4f5d"
+  },
+  {
+   "id": "cloud",
+   "name": "Cloud Citadel",
+   "project": "Launchpad",
+   "color": "#9ccfe0",
+   "ink": "#3f7f93"
+  },
+  {
+   "id": "design",
+   "name": "Scale Summit",
+   "project": "Relay at scale",
+   "color": "#e8c9a0",
+   "ink": "#9a6b34"
+  },
+  {
+   "id": "security",
+   "name": "Bastion",
+   "project": "Hardened Relay",
+   "color": "#c3c98a",
+   "ink": "#6d7330"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "s01:build",
+   "world": "backend",
+   "mission": "s01",
+   "n": 1,
+   "zone": "api",
+   "missionTitle": "Go for servers: the 20% you use 80% of the time",
+   "title": "Start Relay",
+   "where": "relay/ (new folder, open it in VS Code)",
+   "steps": [
+    "`go mod init github.com/<you>/relay` and create `cmd/relay/main.go` that prints \"relay starting\".",
+    "Create `internal/board/card.go` with the `Card` struct, a `Column` type and a `Move` method that rejects unknown columns with a sentinel `ErrBadColumn`.",
+    "Run `go build ./...` and `go vet ./...` until both are clean."
+   ],
+   "done": "`go vet ./...` is clean and `go run ./cmd/relay` prints its banner.",
+   "xp": 50,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "go.mod"
+    },
+    {
+     "kind": "file",
+     "path": "cmd/relay/main.go"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/board/card.go",
+     "pattern": "type Card struct",
+     "hint": "declares <code>type Card struct</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/board/card.go",
+     "pattern": "ErrBadColumn\\s*=\\s*errors\\.New",
+     "hint": "defines the <code>ErrBadColumn</code> sentinel"
+    },
+    {
+     "kind": "cmd",
+     "run": "go vet ./..."
+    }
+   ]
+  },
+  {
+   "id": "s02:build",
+   "world": "backend",
+   "mission": "s02",
+   "n": 2,
+   "zone": "api",
+   "missionTitle": "HTTP from first principles",
+   "title": "Relay answers",
+   "where": "relay/internal/api/routes.go, cmd/relay/main.go",
+   "steps": [
+    "Create `internal/api/routes.go` with `func Routes() http.Handler` that builds a `ServeMux` with `GET /healthz`.",
+    "In `main.go` run an `http.Server{Addr: \":8080\", Handler: api.Routes(), ReadHeaderTimeout: 5 * time.Second}`.",
+    "`curl -i localhost:8080/healthz` shows 200 and your JSON. `curl -i -X POST localhost:8080/healthz` shows 405."
+   ],
+   "done": "Relay serves /healthz with the right status, headers and body, and rejects other methods with 405.",
+   "xp": 55,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/api/routes.go",
+     "pattern": "http\\.NewServeMux\\(\\)",
+     "hint": "creates a <code>ServeMux</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api/routes.go",
+     "pattern": "\"GET /healthz\"",
+     "hint": "routes <code>GET /healthz</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/relay/main.go",
+     "pattern": "ReadHeaderTimeout",
+     "hint": "sets a <code>ReadHeaderTimeout</code>"
+    },
+    {
+     "kind": "cmd",
+     "run": "go build ./..."
+    }
+   ]
+  },
+  {
+   "id": "s03:build",
+   "world": "backend",
+   "mission": "s03",
+   "n": 3,
+   "zone": "api",
+   "missionTitle": "JSON APIs that refuse bad input",
+   "title": "Create cards over JSON",
+   "where": "relay/internal/api/cards.go",
+   "steps": [
+    "Add `POST /boards/{id}/cards` that wraps the body with `http.MaxBytesReader` (1 MiB) and decodes strictly with `DisallowUnknownFields`.",
+    "Validate title and column; keep cards in an in-memory store behind a `sync.Mutex` for now.",
+    "Write a `writeError(w, status, msg, field)` helper and use it for every failure. Return 201 with the created card."
+   ],
+   "done": "Valid cards return 201, typos and unknown fields return a 400 with your error shape.",
+   "xp": 60,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/api/cards.go",
+     "pattern": "DisallowUnknownFields\\(\\)",
+     "hint": "decodes strictly"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api/cards.go",
+     "pattern": "MaxBytesReader",
+     "hint": "caps the body size"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api/cards.go",
+     "pattern": "StatusCreated|201",
+     "hint": "answers 201 Created"
+    },
+    {
+     "kind": "cmd",
+     "run": "go vet ./..."
+    }
+   ]
+  },
+  {
+   "id": "s04:build",
+   "world": "backend",
+   "mission": "s04",
+   "n": 4,
+   "zone": "api",
+   "missionTitle": "Middleware: layers around every request",
+   "title": "Wrap Relay",
+   "where": "relay/internal/api/middleware.go",
+   "steps": [
+    "Write `recoverer`, `requestID` and `logger` middleware (log with `log/slog` as JSON: method, path, status, duration, request id).",
+    "Add a `chain` helper and wrap `Routes()` so recover is outermost.",
+    "Add a test route that panics, hit it, and confirm Relay keeps serving and logs a 500."
+   ],
+   "done": "Every request produces one JSON log line with a request ID, and a panicking handler returns 500 without killing Relay.",
+   "xp": 55,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/api/middleware.go",
+     "pattern": "recover\\(\\)",
+     "hint": "recovers from panics"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api/middleware.go",
+     "pattern": "slog\\.",
+     "hint": "logs with <code>log/slog</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api/middleware.go",
+     "pattern": "WriteHeader\\(",
+     "hint": "records the status code"
+    },
+    {
+     "kind": "cmd",
+     "run": "go vet ./..."
+    }
+   ]
+  },
+  {
+   "id": "s05:build",
+   "world": "backend",
+   "mission": "s05",
+   "n": 5,
+   "zone": "api",
+   "missionTitle": "SQL: the language of your data",
+   "title": "Give Relay a schema",
+   "where": "relay/internal/store/schema.sql, store.go",
+   "steps": [
+    "Write `schema.sql` with users, boards and cards (foreign keys, CHECK constraints, an index on `(board_id, col)`).",
+    "Embed it with `//go:embed schema.sql` and apply it on startup (SQLite via `modernc.org/sqlite`, or PostgreSQL if you prefer).",
+    "Replace the in-memory map with `store.CreateCard` and `store.ListCards(boardID)`."
+   ],
+   "done": "Cards survive a restart, and inserting a card for board 999 fails with a foreign-key error.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/store/schema.sql",
+     "pattern": "REFERENCES\\s+boards",
+     "flags": "i",
+     "hint": "has a foreign key to <code>boards</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/store/schema.sql",
+     "pattern": "CREATE INDEX",
+     "flags": "i",
+     "hint": "creates an index"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/store/store.go",
+     "pattern": "go:embed",
+     "hint": "embeds the schema"
+    },
+    {
+     "kind": "cmd",
+     "run": "go build ./..."
+    }
+   ]
+  },
+  {
+   "id": "s06:build",
+   "world": "backend",
+   "mission": "s06",
+   "n": 6,
+   "zone": "api",
+   "missionTitle": "Data access done right",
+   "title": "Move cards atomically",
+   "where": "relay/internal/store/store.go, internal/api/cards.go",
+   "steps": [
+    "Add an `activity(id, card_id, from_col, to_col, at)` table.",
+    "Implement `store.MoveCard(ctx, id, to)` in a transaction: update the card, insert activity, commit.",
+    "Add `PATCH /cards/{id}` and give every query a timeout with `context.WithTimeout(r.Context(), 2*time.Second)`."
+   ],
+   "done": "Moving a card writes exactly one activity row, and a forced error leaves both tables unchanged.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/store/store.go",
+     "pattern": "BeginTx\\(",
+     "hint": "uses a transaction"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/store/store.go",
+     "pattern": "Rollback\\(\\)",
+     "hint": "rolls back on failure"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api/cards.go",
+     "pattern": "\"PATCH /cards/\\{id\\}\"|PATCH /cards",
+     "hint": "routes <code>PATCH /cards/{id}</code>"
+    },
+    {
+     "kind": "cmd",
+     "run": "go vet ./..."
+    }
+   ]
+  },
+  {
+   "id": "s07:build",
+   "world": "backend",
+   "mission": "s07",
+   "n": 7,
+   "zone": "prod",
+   "missionTitle": "Authentication: who are you?",
+   "title": "Accounts for Relay",
+   "where": "relay/internal/auth/",
+   "steps": [
+    "`POST /auth/register` and `POST /auth/login` with bcrypt (cost ≥ 12), plus a dummy-hash compare for unknown users.",
+    "Sessions: 32 random bytes from `crypto/rand`, store `sha256` in a `sessions` table, set an `HttpOnly; Secure; SameSite=Lax` cookie.",
+    "`requireUser` middleware puts the user in the context; protect every board route with it."
+   ],
+   "done": "Anonymous requests to /boards get 401; after login they succeed; logout makes the old cookie useless.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/auth/auth.go",
+     "pattern": "bcrypt\\.GenerateFromPassword",
+     "hint": "hashes with bcrypt"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/auth/auth.go",
+     "pattern": "crypto/rand",
+     "hint": "uses <code>crypto/rand</code> for tokens"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/auth/auth.go",
+     "pattern": "HttpOnly:\\s*true",
+     "hint": "sets an HttpOnly cookie"
+    },
+    {
+     "kind": "cmd",
+     "run": "go vet ./..."
+    }
+   ]
+  },
+  {
+   "id": "s08:build",
+   "world": "backend",
+   "mission": "s08",
+   "n": 8,
+   "zone": "prod",
+   "missionTitle": "Concurrency the Go way",
+   "title": "Webhooks without stalls",
+   "where": "relay/internal/notify/notify.go",
+   "steps": [
+    "A `Notifier` with a buffered `jobs` channel and N workers started in `Start(ctx)`.",
+    "Each delivery uses `http.NewRequestWithContext` with a 5 s timeout; failures retry twice with backoff.",
+    "Write a test that sends 20 jobs to a slow fake server and run `go test -race ./...`."
+   ],
+   "done": "One unreachable webhook never delays the others, and `go test -race` is clean.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/notify/notify.go",
+     "pattern": "chan\\s",
+     "hint": "uses a channel"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/notify/notify.go",
+     "pattern": "ctx\\.Done\\(\\)",
+     "hint": "stops on <code>ctx.Done()</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/notify/notify.go",
+     "pattern": "NewRequestWithContext",
+     "hint": "makes cancellable requests"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test -race ./...",
+     "hint": "passes with the race detector"
+    }
+   ]
+  },
+  {
+   "id": "s09:build",
+   "world": "backend",
+   "mission": "s09",
+   "n": 9,
+   "zone": "prod",
+   "missionTitle": "Real time: WebSockets and a broadcast hub",
+   "title": "Live boards",
+   "where": "relay/internal/live/hub.go",
+   "steps": [
+    "A `Hub` with register/unregister/broadcast and a per-client buffered send channel (size 16).",
+    "`GET /boards/{id}/live` upgrades with `github.com/coder/websocket`, subscribes to that board, and pings every 30 s.",
+    "Broadcast `card.moved` after `MoveCard` commits. Open two browser tabs and watch them sync."
+   ],
+   "done": "Two tabs on the same board see each other's moves within a few milliseconds.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "internal/live/hub.go"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/live/hub.go",
+     "pattern": "default:",
+     "hint": "drops slow clients with a non-blocking send"
+    },
+    {
+     "kind": "contains",
+     "path": "go.mod",
+     "pattern": "websocket",
+     "hint": "depends on a WebSocket library"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test -race ./..."
+    }
+   ]
+  },
+  {
+   "id": "s10:build",
+   "world": "backend",
+   "mission": "s10",
+   "n": 10,
+   "zone": "prod",
+   "missionTitle": "Tests and observability",
+   "title": "Test and instrument Relay",
+   "where": "relay/internal/api/*_test.go, internal/metrics",
+   "steps": [
+    "Table-driven tests for validation, and an `httptest` test for create → list → move.",
+    "Expose `GET /metrics` (Prometheus client) with a request counter and a duration histogram labelled by route and status.",
+    "Mount pprof on a separate admin listener bound to localhost only."
+   ],
+   "done": "`go test -race -cover ./...` passes with coverage above 60% on the api package, and /metrics shows request counts.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/api/cards_test.go",
+     "pattern": "t\\.Run\\(",
+     "hint": "has table-driven subtests"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api/cards_test.go",
+     "pattern": "httptest\\.",
+     "hint": "tests handlers with <code>httptest</code>"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test -race ./...",
+     "hint": "passes"
+    }
+   ]
+  },
+  {
+   "id": "s11:build",
+   "world": "backend",
+   "mission": "s11",
+   "n": 11,
+   "zone": "prod",
+   "missionTitle": "Production-ready: config, shutdown, 12-factor",
+   "title": "Ship Relay v1",
+   "where": "relay/cmd/relay/main.go",
+   "steps": [
+    "Read `RELAY_ADDR`, `RELAY_DB` and `RELAY_LOG_LEVEL` from the environment with sane defaults.",
+    "Graceful shutdown with `signal.NotifyContext` and `srv.Shutdown` (15 s deadline). Add `/readyz` that pings the DB.",
+    "Tag `v1.0.0`. Cloud Citadel will containerize and deploy this exact binary."
+   ],
+   "done": "Ctrl-C during a slow request lets it finish, then Relay exits cleanly with no errors in the log.",
+   "xp": 80,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "cmd/relay/main.go",
+     "pattern": "signal\\.NotifyContext",
+     "hint": "listens for SIGTERM"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/relay/main.go",
+     "pattern": "\\.Shutdown\\(",
+     "hint": "shuts down gracefully"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/relay/main.go",
+     "pattern": "os\\.Getenv|os\\.LookupEnv",
+     "hint": "reads config from the environment"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "f01:build",
+   "world": "frontend",
+   "mission": "f01",
+   "n": 1,
+   "zone": "react",
+   "missionTitle": "How a browser draws a page",
+   "title": "Create Prism",
+   "where": "prism/ (new Vite + React + TypeScript project)",
+   "steps": [
+    "`npm create vite@latest prism -- --template react-ts`, then `npm install`.",
+    "Build a static board with CSS grid: three columns (todo, doing, done), each a flex column of cards.",
+    "Add `prefers-reduced-motion` handling now, so every later animation respects it."
+   ],
+   "done": "`npm run build` succeeds and the static board shows three tidy columns at every width.",
+   "xp": 50,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "package.json",
+     "pattern": "\"react\"",
+     "hint": "depends on React"
+    },
+    {
+     "kind": "contains",
+     "path": "src/App.css|src/index.css",
+     "pattern": "grid-template-columns",
+     "hint": "lays out columns with CSS grid"
+    },
+    {
+     "kind": "contains",
+     "path": "src/index.css",
+     "pattern": "prefers-reduced-motion",
+     "hint": "respects reduced motion"
+    },
+    {
+     "kind": "cmd",
+     "run": "npm run build"
+    }
+   ]
+  },
+  {
+   "id": "f02:build",
+   "world": "frontend",
+   "mission": "f02",
+   "n": 2,
+   "zone": "react",
+   "missionTitle": "The JavaScript you actually use",
+   "title": "Talk to Relay",
+   "where": "prism/src/api.ts",
+   "steps": [
+    "Write typed `getBoard(id)`, `createCard(boardId, title)` and `moveCard(id, to)` with `fetch`, throwing an `ApiError` that carries Relay's `{error, field}`.",
+    "Load the board and its cards in parallel on startup.",
+    "Point Vite's dev proxy at Relay (`server.proxy['/api']`) so cookies work without CORS."
+   ],
+   "done": "Prism shows real cards from your running Relay.",
+   "xp": 50,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "src/api.ts"
+    },
+    {
+     "kind": "contains",
+     "path": "src/api.ts",
+     "pattern": "class ApiError",
+     "hint": "defines an <code>ApiError</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "vite.config.ts",
+     "pattern": "proxy",
+     "hint": "proxies API calls to Relay"
+    },
+    {
+     "kind": "cmd",
+     "run": "npx tsc --noEmit",
+     "hint": "type-checks"
+    }
+   ]
+  },
+  {
+   "id": "f03:build",
+   "world": "frontend",
+   "mission": "f03",
+   "n": 3,
+   "zone": "react",
+   "missionTitle": "React's mental model",
+   "title": "Componentize the board",
+   "where": "prism/src/components/",
+   "steps": [
+    "Split into `Board`, `Column` and `CardView` components with typed props.",
+    "Hold cards in state at the `Board` level and derive each column's list with `filter`.",
+    "Use `key={card.id}` everywhere."
+   ],
+   "done": "The board renders from state, and React DevTools shows Board → Column → CardView.",
+   "xp": 55,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "src/components/Column.tsx"
+    },
+    {
+     "kind": "file",
+     "path": "src/components/CardView.tsx"
+    },
+    {
+     "kind": "contains",
+     "path": "src/components/Column.tsx",
+     "pattern": "key=\\{\\w+\\.id\\}",
+     "hint": "keys list items by id"
+    },
+    {
+     "kind": "cmd",
+     "run": "npx tsc --noEmit"
+    }
+   ]
+  },
+  {
+   "id": "f04:build",
+   "world": "frontend",
+   "mission": "f04",
+   "n": 4,
+   "zone": "react",
+   "missionTitle": "State, reducers and effects",
+   "title": "One reducer, two sources",
+   "where": "prism/src/state/board.ts, src/hooks/useLiveBoard.ts",
+   "steps": [
+    "Move board state into `boardReducer` with add/move/remove/replace actions, plus unit tests (Vitest).",
+    "`useLiveBoard(boardId)` opens Relay's WebSocket in an effect with cleanup, and dispatches incoming events as actions.",
+    "Ignore events whose board id isn't the current one."
+   ],
+   "done": "Two browser windows stay in sync, and switching boards never leaves an old socket open (check the Network tab).",
+   "xp": 60,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "src/state/board.ts",
+     "pattern": "export function boardReducer",
+     "hint": "exports <code>boardReducer</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "src/hooks/useLiveBoard.ts",
+     "pattern": "return\\s*\\(\\)\\s*=>",
+     "hint": "cleans up its effect"
+    },
+    {
+     "kind": "cmd",
+     "run": "npm test",
+     "hint": "unit tests pass"
+    }
+   ]
+  },
+  {
+   "id": "f05:build",
+   "world": "frontend",
+   "mission": "f05",
+   "n": 5,
+   "zone": "react",
+   "missionTitle": "Server state and optimistic UI",
+   "title": "Instant drag and drop",
+   "where": "prism/src/components/Board.tsx",
+   "steps": [
+    "Drag cards between columns (pointer events or dnd-kit).",
+    "Dispatch the move immediately, call `moveCard`, and roll back with a toast on failure.",
+    "Show skeletons while loading, an error card with Retry, and an empty state per column."
+   ],
+   "done": "With Relay stopped, a drag snaps back with a clear message; with Relay running, moves feel instant.",
+   "xp": 60,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "src/components/Board.tsx",
+     "pattern": "rollback|revert",
+     "flags": "i",
+     "hint": "rolls back failed moves"
+    },
+    {
+     "kind": "contains",
+     "path": "src/components/Board.tsx",
+     "pattern": "catch",
+     "hint": "handles request errors"
+    },
+    {
+     "kind": "cmd",
+     "run": "npm run build"
+    }
+   ]
+  },
+  {
+   "id": "f06:build",
+   "world": "frontend",
+   "mission": "f06",
+   "n": 6,
+   "zone": "react",
+   "missionTitle": "Routing, forms and accessibility",
+   "title": "Pages and a card editor",
+   "where": "prism/src/routes/",
+   "steps": [
+    "Routes for `/`, `/boards/:id`, `/boards/:id/cards/:cardId` (the card opens in a dialog that has its own URL).",
+    "An edit form with labels, inline errors from Relay's `{field}` and focus on the first error.",
+    "Keyboard moves: Space to pick up, arrows to move, Space to drop, announced via `aria-live`."
+   ],
+   "done": "You can create, edit and move cards without touching the mouse, and a pasted card URL opens that card.",
+   "xp": 50,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "src/main.tsx|src/App.tsx",
+     "pattern": "cards/:cardId",
+     "hint": "routes a card's URL"
+    },
+    {
+     "kind": "contains",
+     "path": "src/components/CardEditor.tsx",
+     "pattern": "htmlFor",
+     "hint": "labels its inputs"
+    },
+    {
+     "kind": "contains",
+     "path": "src/components/Board.tsx",
+     "pattern": "aria-live",
+     "hint": "announces moves"
+    },
+    {
+     "kind": "cmd",
+     "run": "npm run build"
+    }
+   ]
+  },
+  {
+   "id": "f07:build",
+   "world": "frontend",
+   "mission": "f07",
+   "n": 7,
+   "zone": "react",
+   "missionTitle": "Front-end performance",
+   "title": "Make Prism fast",
+   "where": "prism/src/components/Column.tsx, src/main.tsx",
+   "steps": [
+    "Seed 5,000 cards and record a profile.",
+    "Virtualize columns (your `visibleRange` or TanStack Virtual) and `memo` CardView with stable callbacks.",
+    "Lazy-load the 3D view so the first load stays small."
+   ],
+   "done": "Scrolling 5,000 cards stays smooth, and the Profiler shows only visible cards rendering.",
+   "xp": 60,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "src/components/Column.tsx",
+     "pattern": "virtual|visibleRange",
+     "flags": "i",
+     "hint": "virtualizes the list"
+    },
+    {
+     "kind": "contains",
+     "path": "src/App.tsx|src/main.tsx",
+     "pattern": "lazy\\(",
+     "hint": "lazy-loads a route or the 3D view"
+    },
+    {
+     "kind": "cmd",
+     "run": "npm run build"
+    }
+   ]
+  },
+  {
+   "id": "f08:build",
+   "world": "frontend",
+   "mission": "f08",
+   "n": 8,
+   "zone": "three",
+   "missionTitle": "3D foundations",
+   "title": "A 3D stage for Prism",
+   "where": "prism/src/three/Stage.tsx",
+   "steps": [
+    "`npm i three @react-three/fiber @react-three/drei`.",
+    "A `Canvas` with a perspective camera at [0, 6, 12] looking at the origin, a ground plane and three column platforms as groups at x = −4, 0, 4.",
+    "Add `OrbitControls` with limits so the user can't fly under the floor."
+   ],
+   "done": "You can orbit around three platforms and never see under the floor.",
+   "xp": 60,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "package.json",
+     "pattern": "@react-three/fiber",
+     "hint": "depends on React Three Fiber"
+    },
+    {
+     "kind": "contains",
+     "path": "src/three/Stage.tsx",
+     "pattern": "<Canvas",
+     "hint": "renders a <code>Canvas</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "src/three/Stage.tsx",
+     "pattern": "maxPolarAngle",
+     "hint": "limits the orbit"
+    },
+    {
+     "kind": "cmd",
+     "run": "npx tsc --noEmit"
+    }
+   ]
+  },
+  {
+   "id": "f09:build",
+   "world": "frontend",
+   "mission": "f09",
+   "n": 9,
+   "zone": "three",
+   "missionTitle": "three.js essentials",
+   "title": "Cards as blocks",
+   "where": "prism/src/three/CardBlock.tsx",
+   "steps": [
+    "Render each card as a rounded box on its column platform, coloured by assignee.",
+    "Light with a hemisphere light plus one directional light casting soft shadows onto the platforms.",
+    "Hover raises a card slightly; clicking opens the same card dialog as the 2D view."
+   ],
+   "done": "Every card from Relay appears as a block on the right platform, lit and shadowed.",
+   "xp": 60,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "src/three/CardBlock.tsx"
+    },
+    {
+     "kind": "contains",
+     "path": "src/three/CardBlock.tsx",
+     "pattern": "meshStandardMaterial",
+     "hint": "uses a PBR material"
+    },
+    {
+     "kind": "contains",
+     "path": "src/three/Stage.tsx",
+     "pattern": "directionalLight",
+     "hint": "has a directional light"
+    },
+    {
+     "kind": "cmd",
+     "run": "npm run build"
+    }
+   ]
+  },
+  {
+   "id": "f10:build",
+   "world": "frontend",
+   "mission": "f10",
+   "n": 10,
+   "zone": "three",
+   "missionTitle": "React Three Fiber: 3D as components",
+   "title": "Live 3D board",
+   "where": "prism/src/three/Board3D.tsx",
+   "steps": [
+    "Render the reducer's cards as `CardBlock`s whose target x comes from their column.",
+    "Damp position in `useFrame`, so live moves from other users glide across platforms.",
+    "Use `frameloop=\"demand\"` plus `invalidate()` on state changes."
+   ],
+   "done": "Moving a card in another window makes it glide between platforms in 3D.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "src/three/Board3D.tsx",
+     "pattern": "useFrame",
+     "hint": "animates in <code>useFrame</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "src/three/Board3D.tsx|src/three/CardBlock.tsx",
+     "pattern": "damp",
+     "hint": "damps motion"
+    },
+    {
+     "kind": "contains",
+     "path": "src/three/Stage.tsx",
+     "pattern": "frameloop",
+     "hint": "sets a frame loop mode"
+    },
+    {
+     "kind": "cmd",
+     "run": "npm run build"
+    }
+   ]
+  },
+  {
+   "id": "f11:build",
+   "world": "frontend",
+   "mission": "f11",
+   "n": 11,
+   "zone": "three",
+   "missionTitle": "Materials, light and shaders",
+   "title": "Glow for 'done'",
+   "where": "prism/src/three/GlowMaterial.ts",
+   "steps": [
+    "Write a `shaderMaterial` (drei) with `uTime` and `uColor` uniforms and the rim shader above.",
+    "Apply it to the done platform's edge and to the selected card; advance `uTime` in `useFrame`.",
+    "Honour `prefers-reduced-motion` by freezing the pulse."
+   ],
+   "done": "The done platform glows softly and the selected card has a pulsing rim, which stops pulsing with reduced motion on.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "src/three/GlowMaterial.ts"
+    },
+    {
+     "kind": "contains",
+     "path": "src/three/GlowMaterial.ts",
+     "pattern": "uTime",
+     "hint": "has a time uniform"
+    },
+    {
+     "kind": "contains",
+     "path": "src/three/GlowMaterial.ts",
+     "pattern": "smoothstep",
+     "hint": "softens the rim with smoothstep"
+    },
+    {
+     "kind": "cmd",
+     "run": "npm run build"
+    }
+   ]
+  },
+  {
+   "id": "f12:build",
+   "world": "frontend",
+   "mission": "f12",
+   "n": 12,
+   "zone": "three",
+   "missionTitle": "3D performance",
+   "title": "5,000 cards at 60 fps",
+   "where": "prism/src/three/CardInstances.tsx",
+   "steps": [
+    "Replace per-card meshes with one `InstancedMesh`, updating matrices and colours when the reducer changes.",
+    "Raycast instance ids for hover and click.",
+    "Add an adaptive `dpr` and show r3f-perf in development."
+   ],
+   "done": "With 5,000 seeded cards the board holds 60 fps on your machine and draw calls stay under 50.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "src/three/CardInstances.tsx"
+    },
+    {
+     "kind": "contains",
+     "path": "src/three/CardInstances.tsx",
+     "pattern": "instancedMesh|InstancedMesh|<Instances",
+     "hint": "renders cards with instancing"
+    },
+    {
+     "kind": "contains",
+     "path": "src/three/CardInstances.tsx",
+     "pattern": "instanceId",
+     "hint": "picks instances by id"
+    },
+    {
+     "kind": "cmd",
+     "run": "npm run build"
+    }
+   ]
+  },
+  {
+   "id": "f13:build",
+   "world": "frontend",
+   "mission": "f13",
+   "n": 13,
+   "zone": "three",
+   "missionTitle": "Ship Prism",
+   "title": "Prism v1",
+   "where": "prism/",
+   "steps": [
+    "Error boundary around the Canvas with a 2D fallback, and a WebGL check.",
+    "Reduced-motion support across 2D and 3D.",
+    "`npm run build`; serve `dist/` from Relay or a static host. Cloud Citadel containerizes both."
+   ],
+   "done": "Prism builds, loads the 2D board fast, upgrades to 3D smoothly, and falls back cleanly with WebGL disabled.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "src/three/Stage.tsx|src/App.tsx",
+     "pattern": "ErrorBoundary|componentDidCatch",
+     "hint": "has an error boundary"
+    },
+    {
+     "kind": "contains",
+     "path": "src",
+     "pattern": "prefers-reduced-motion",
+     "hint": "respects reduced motion"
+    },
+    {
+     "kind": "cmd",
+     "run": "npm run build"
+    }
+   ]
+  },
+  {
+   "id": "n01:build",
+   "world": "network",
+   "mission": "n01",
+   "n": 1,
+   "zone": "wire",
+   "missionTitle": "Layers: how a message crosses the world",
+   "title": "Start Switchyard, capture a request",
+   "where": "switchyard/ (new Go module)",
+   "steps": [
+    "`go mod init` and create `notes/` for your lab journal.",
+    "Capture `curl http://example.com` with Wireshark (or `tcpdump -i any -w first.pcap port 80`), find the Ethernet, IP, TCP and HTTP layers and note each header's key fields in `notes/01-layers.md`.",
+    "Write `cmd/whoami` that prints your local IPs and hostname with the `net` package."
+   ],
+   "done": "Your notes identify every layer of a real packet, and `go run ./cmd/whoami` prints your addresses.",
+   "xp": 50,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "go.mod"
+    },
+    {
+     "kind": "contains",
+     "path": "notes/01-layers.md",
+     "pattern": "TTL",
+     "hint": "notes the IP header's TTL"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/whoami/main.go",
+     "pattern": "net\\.Interface|InterfaceAddrs",
+     "hint": "lists local addresses"
+    },
+    {
+     "kind": "cmd",
+     "run": "go build ./..."
+    }
+   ]
+  },
+  {
+   "id": "n02:build",
+   "world": "network",
+   "mission": "n02",
+   "n": 2,
+   "zone": "wire",
+   "missionTitle": "IP addresses, subnets and CIDR",
+   "title": "A CIDR calculator",
+   "where": "switchyard/cmd/cidr/main.go",
+   "steps": [
+    "`cidr 10.0.0.0/20` prints network, broadcast, first and last host, mask and host count using `net/netip`.",
+    "`cidr split 10.0.0.0/16 /20` lists the 16 subnets (you'll use it in Cloud Citadel).",
+    "Table-driven tests for /0, /8, /24, /31 and /32."
+   ],
+   "done": "`go run ./cmd/cidr split 10.0.0.0/16 /20` prints 16 correct subnets and the tests pass.",
+   "xp": 55,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "cmd/cidr/main.go",
+     "pattern": "netip\\.ParsePrefix",
+     "hint": "parses prefixes with <code>net/netip</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/cidr/main_test.go",
+     "pattern": "t\\.Run",
+     "hint": "has table-driven tests"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "n03:build",
+   "world": "network",
+   "mission": "n03",
+   "n": 3,
+   "zone": "wire",
+   "missionTitle": "Routing and NAT",
+   "title": "Your own traceroute",
+   "where": "switchyard/cmd/trace/",
+   "steps": [
+    "Run `traceroute` (or `mtr`) to three sites and note the hops in `notes/03-routes.md`.",
+    "Print your machine's routing table (`ip route` on Linux) and explain each line in the notes.",
+    "Write `cmd/lpm`: load a routing table from a file and answer longest-prefix-match lookups."
+   ],
+   "done": "You can explain every hop of a traceroute and every line of your routing table.",
+   "xp": 55,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "notes/03-routes.md"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/lpm/main.go",
+     "pattern": "Contains\\(|Bits\\(\\)",
+     "hint": "matches prefixes"
+    },
+    {
+     "kind": "cmd",
+     "run": "go vet ./..."
+    }
+   ]
+  },
+  {
+   "id": "n04:build",
+   "world": "network",
+   "mission": "n04",
+   "n": 4,
+   "zone": "wire",
+   "missionTitle": "TCP: reliable streams over an unreliable net",
+   "title": "Watch a handshake",
+   "where": "switchyard/notes/04-tcp.md",
+   "steps": [
+    "Capture `curl https://example.com` and find SYN, SYN-ACK, ACK, then the TLS ClientHello.",
+    "Measure the RTT from the capture's timestamps and note it.",
+    "Write `cmd/rtt` that times `net.Dial` to a host:port five times and prints min/avg/max."
+   ],
+   "done": "Your `rtt` tool's numbers roughly match the handshake timing in your capture.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "notes/04-tcp.md",
+     "pattern": "SYN",
+     "hint": "notes the handshake"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/rtt/main.go",
+     "pattern": "net\\.Dial",
+     "hint": "dials TCP"
+    },
+    {
+     "kind": "cmd",
+     "run": "go vet ./..."
+    }
+   ]
+  },
+  {
+   "id": "n05:build",
+   "world": "network",
+   "mission": "n05",
+   "n": 5,
+   "zone": "wire",
+   "missionTitle": "Sockets: ports, UDP and your own server",
+   "title": "An echo server and a UDP pinger",
+   "where": "switchyard/cmd/echo, cmd/uping",
+   "steps": [
+    "`cmd/echo`: a TCP line server (your `handle`) with read deadlines and a cap of 100 concurrent clients.",
+    "`cmd/uping`: send numbered UDP datagrams to a UDP echo and report loss and RTT.",
+    "Test the echo server in `echo_test.go` with a real listener on `127.0.0.1:0`."
+   ],
+   "done": "`nc localhost 7000` echoes in capitals, idle clients get dropped, and uping reports 0% loss on localhost.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "cmd/echo/main.go",
+     "pattern": "net\\.Listen\\(\"tcp\"",
+     "hint": "listens on TCP"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/echo/main.go",
+     "pattern": "SetReadDeadline|SetDeadline",
+     "hint": "sets deadlines"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/uping/main.go",
+     "pattern": "\"udp\"",
+     "hint": "speaks UDP"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "n06:build",
+   "world": "network",
+   "mission": "n06",
+   "n": 6,
+   "zone": "web",
+   "missionTitle": "DNS: the internet's phone book",
+   "title": "dig-lite",
+   "where": "switchyard/cmd/diglite/main.go",
+   "steps": [
+    "`diglite relay.example.com` prints A, AAAA, CNAME, MX and TXT with `net.Resolver`.",
+    "A `-server 1.1.1.1:53` flag uses a custom `Dial` so you can compare resolvers.",
+    "Note in `notes/06-dns.md` what `dig +trace example.com` shows."
+   ],
+   "done": "`go run ./cmd/diglite github.com` prints its records, and your notes explain the trace.",
+   "xp": 60,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "cmd/diglite/main.go",
+     "pattern": "net\\.Resolver",
+     "hint": "uses <code>net.Resolver</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/diglite/main.go",
+     "pattern": "LookupMX|LookupTXT",
+     "hint": "looks up MX or TXT"
+    },
+    {
+     "kind": "cmd",
+     "run": "go vet ./..."
+    }
+   ]
+  },
+  {
+   "id": "n07:build",
+   "world": "network",
+   "mission": "n07",
+   "n": 7,
+   "zone": "web",
+   "missionTitle": "HTTP/1.1 → 2 → 3, and caching",
+   "title": "A caching layer",
+   "where": "switchyard/internal/cache/",
+   "steps": [
+    "An in-memory HTTP cache middleware: store GET responses that `isFresh` allows, keyed by URL.",
+    "Support ETag revalidation: send `If-None-Match`, handle 304.",
+    "Serve Relay's static files through it and watch `X-Cache: HIT/MISS` headers."
+   ],
+   "done": "Repeated requests show HIT, and changing the file produces a MISS then HITs again.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/cache/cache.go",
+     "pattern": "max-age",
+     "hint": "parses <code>max-age</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/cache/cache.go",
+     "pattern": "If-None-Match",
+     "hint": "revalidates with ETags"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "n08:build",
+   "world": "network",
+   "mission": "n08",
+   "n": 8,
+   "zone": "web",
+   "missionTitle": "TLS and HTTPS",
+   "title": "TLS inspector",
+   "where": "switchyard/cmd/tlsinfo/main.go",
+   "steps": [
+    "`tlsinfo github.com:443` connects with `tls.Dial` and prints the TLS version, cipher suite, and each certificate in the chain (subject, issuer, expiry).",
+    "Warn when the leaf expires within 14 days.",
+    "Serve the echo server over TLS with a self-signed cert generated by `crypto/x509`."
+   ],
+   "done": "`go run ./cmd/tlsinfo github.com:443` prints TLS 1.3 and a chain ending in a trusted root.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "cmd/tlsinfo/main.go",
+     "pattern": "tls\\.Dial",
+     "hint": "dials TLS"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/tlsinfo/main.go",
+     "pattern": "PeerCertificates",
+     "hint": "reads the certificate chain"
+    },
+    {
+     "kind": "cmd",
+     "run": "go vet ./..."
+    }
+   ]
+  },
+  {
+   "id": "n09:build",
+   "world": "network",
+   "mission": "n09",
+   "n": 9,
+   "zone": "web",
+   "missionTitle": "Proxies, load balancers and CDNs",
+   "title": "Switchyard v1: a load balancer",
+   "where": "switchyard/cmd/switchyard, internal/lb",
+   "steps": [
+    "`httputil.ReverseProxy` per backend, with your round-robin `Pool`.",
+    "Health checks every 5 s against `/readyz` (Relay's readiness endpoint) flip `Healthy`.",
+    "Set `X-Forwarded-For` and `X-Forwarded-Proto`, and timeouts on the transport."
+   ],
+   "done": "With three Relays running, killing one causes no failed requests after the next health check.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/lb/pool.go",
+     "pattern": "func \\(p \\*Pool\\) Next",
+     "hint": "has the round-robin <code>Next</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "cmd/switchyard/main.go|internal/lb/proxy.go",
+     "pattern": "httputil\\.(NewSingleHostReverseProxy|ReverseProxy)",
+     "hint": "uses <code>httputil.ReverseProxy</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/lb",
+     "pattern": "readyz",
+     "hint": "health-checks <code>/readyz</code>"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test -race ./..."
+    }
+   ]
+  },
+  {
+   "id": "n10:build",
+   "world": "network",
+   "mission": "n10",
+   "n": 10,
+   "zone": "web",
+   "missionTitle": "Resilient networking",
+   "title": "Switchyard v2",
+   "where": "switchyard/internal/lb",
+   "steps": [
+    "Retries for idempotent methods with exponential backoff and full jitter (max 2 retries).",
+    "A per-backend circuit breaker (5 failures → open for 30 s → half-open probe).",
+    "A per-client-IP token-bucket limit with `golang.org/x/time/rate`, returning 429 with `Retry-After`."
+   ],
+   "done": "Under a load test with one backend slowed down, error rates stay low and the slow backend's breaker opens and recovers.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/lb",
+     "pattern": "rand\\.",
+     "hint": "adds jitter"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/lb",
+     "pattern": "half.?open",
+     "flags": "i",
+     "hint": "implements a half-open state"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/lb",
+     "pattern": "rate\\.NewLimiter|Retry-After",
+     "hint": "rate-limits clients"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test -race ./..."
+    }
+   ]
+  },
+  {
+   "id": "c01:build",
+   "world": "cloud",
+   "mission": "c01",
+   "n": 1,
+   "zone": "box",
+   "missionTitle": "Containers from the kernel up",
+   "title": "Peek inside a container",
+   "where": "relay/notes/cloud-01.md",
+   "steps": [
+    "Run `docker run --rm -it alpine sh` and inside run `ps`, `hostname`, `ip addr`. Compare with your host.",
+    "Run `docker run --rm --memory 64m alpine sh -c 'cat /sys/fs/cgroup/memory.max'` and note the limit.",
+    "Write down what you saw, mapped to namespaces and cgroups."
+   ],
+   "done": "Your notes explain why `ps` inside the container shows only one or two processes.",
+   "xp": 50,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "notes/cloud-01.md",
+     "pattern": "namespace",
+     "flags": "i",
+     "hint": "explains namespaces"
+    },
+    {
+     "kind": "contains",
+     "path": "notes/cloud-01.md",
+     "pattern": "cgroup",
+     "flags": "i",
+     "hint": "explains cgroups"
+    },
+    {
+     "kind": "cmd",
+     "run": "docker version",
+     "hint": "Docker is installed"
+    }
+   ]
+  },
+  {
+   "id": "c02:build",
+   "world": "cloud",
+   "mission": "c02",
+   "n": 2,
+   "zone": "box",
+   "missionTitle": "Dockerfiles: small, fast, safe",
+   "title": "Containerize Relay",
+   "where": "relay/Dockerfile, .dockerignore",
+   "steps": [
+    "Write the multi-stage Dockerfile and a `.dockerignore`.",
+    "`docker build -t relay:dev .` then `docker images relay` (aim for under 25 MB).",
+    "Run it with `docker run --rm -p 8080:8080 --read-only relay:dev` and hit /healthz."
+   ],
+   "done": "The image is under 25 MB, runs read-only as non-root, and answers /healthz.",
+   "xp": 60,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "Dockerfile"
+    },
+    {
+     "kind": "file",
+     "path": ".dockerignore"
+    },
+    {
+     "kind": "contains",
+     "path": "Dockerfile",
+     "pattern": "COPY --from=",
+     "hint": "is multi-stage"
+    },
+    {
+     "kind": "contains",
+     "path": "Dockerfile",
+     "pattern": "^USER\\s+(?!root)",
+     "flags": "m",
+     "hint": "runs as non-root"
+    },
+    {
+     "kind": "cmd",
+     "run": "docker build -t relay:dev .",
+     "hint": "builds"
+    }
+   ]
+  },
+  {
+   "id": "c03:build",
+   "world": "cloud",
+   "mission": "c03",
+   "n": 3,
+   "zone": "box",
+   "missionTitle": "Compose: the whole stack on your laptop",
+   "title": "The full local stack",
+   "where": "relay/compose.yaml",
+   "steps": [
+    "Services: db (postgres:17), relay (built from the Dockerfile), prism (built static files served by Caddy or nginx), switchyard in front.",
+    "Healthchecks and `service_healthy` ordering; only switchyard publishes a port.",
+    "`docker compose up --build` and use Prism at http://localhost."
+   ],
+   "done": "One command starts the whole stack, and data survives `down`/`up`.",
+   "xp": 55,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "compose.yaml|docker-compose.yml"
+    },
+    {
+     "kind": "contains",
+     "path": "compose.yaml|docker-compose.yml",
+     "pattern": "service_healthy",
+     "hint": "waits for healthy dependencies"
+    },
+    {
+     "kind": "contains",
+     "path": "compose.yaml|docker-compose.yml",
+     "pattern": "pg_isready",
+     "hint": "health-checks Postgres"
+    },
+    {
+     "kind": "cmd",
+     "run": "docker compose config -q",
+     "hint": "is a valid Compose file"
+    }
+   ]
+  },
+  {
+   "id": "c04:build",
+   "world": "cloud",
+   "mission": "c04",
+   "n": 4,
+   "zone": "box",
+   "missionTitle": "Registries, tags and the supply chain",
+   "title": "Publish Relay's image",
+   "where": "GitHub Container Registry",
+   "steps": [
+    "Tag `ghcr.io/<you>/relay:0.1.0` and `:sha-<commit>`, and push.",
+    "Scan it with `trivy image ghcr.io/<you>/relay:0.1.0` and fix any HIGH findings (usually by updating the base image).",
+    "Record the digest in `deploy/IMAGE.md`."
+   ],
+   "done": "Your image is in the registry, scanned, and you can name its exact digest.",
+   "xp": 50,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "deploy/IMAGE.md",
+     "pattern": "sha256:[0-9a-f]{64}",
+     "hint": "records an image digest"
+    }
+   ]
+  },
+  {
+   "id": "c05:build",
+   "world": "cloud",
+   "mission": "c05",
+   "n": 5,
+   "zone": "k8s",
+   "missionTitle": "Kubernetes: a robot that keeps promises",
+   "title": "A local cluster",
+   "where": "your machine",
+   "steps": [
+    "Install kind and kubectl; `kind create cluster --name launchpad`.",
+    "`kubectl get nodes -o wide` and `kubectl get pods -A`: identify the control-plane pods.",
+    "Save the output with your notes in `notes/cloud-05.md`."
+   ],
+   "done": "You can point at every control-plane pod and say what it does.",
+   "xp": 60,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "notes/cloud-05.md",
+     "pattern": "kube-apiserver",
+     "hint": "identifies the API server pod"
+    },
+    {
+     "kind": "cmd",
+     "run": "kubectl version --client",
+     "hint": "kubectl is installed"
+    }
+   ]
+  },
+  {
+   "id": "c06:build",
+   "world": "cloud",
+   "mission": "c06",
+   "n": 6,
+   "zone": "k8s",
+   "missionTitle": "Pods, Deployments and Services",
+   "title": "Relay in the cluster",
+   "where": "relay/deploy/k8s/",
+   "steps": [
+    "Write the Deployment and Service; load your image into kind (`kind load docker-image relay:dev --name launchpad`).",
+    "`kubectl apply -f deploy/k8s/` and `kubectl port-forward svc/relay 8080:80`.",
+    "Delete a pod and watch a replacement appear; roll out a new tag and `kubectl rollout undo`."
+   ],
+   "done": "Killing pods never breaks /healthz through the port-forward, and rollback works.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "deploy/k8s/relay-deployment.yaml",
+     "pattern": "kind:\\s*Deployment",
+     "hint": "has a Deployment"
+    },
+    {
+     "kind": "contains",
+     "path": "deploy/k8s/relay-service.yaml",
+     "pattern": "kind:\\s*Service",
+     "hint": "has a Service"
+    },
+    {
+     "kind": "contains",
+     "path": "deploy/k8s/relay-deployment.yaml",
+     "pattern": "requests:",
+     "hint": "sets resource requests"
+    }
+   ]
+  },
+  {
+   "id": "c07:build",
+   "world": "cloud",
+   "mission": "c07",
+   "n": 7,
+   "zone": "k8s",
+   "missionTitle": "Config, secrets, probes and ingress",
+   "title": "Secrets, probes and HTTPS",
+   "where": "relay/deploy/k8s/",
+   "steps": [
+    "Create the `relay-db` Secret with `kubectl create secret generic` (never commit it), and reference it.",
+    "Add readiness, liveness and a startupProbe.",
+    "Install ingress-nginx in kind and add an Ingress for `relay.localtest.me`."
+   ],
+   "done": "Relay answers at the Ingress host, and a broken DB pulls pods out of rotation without restarting them.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "deploy/k8s/relay-deployment.yaml",
+     "pattern": "secretKeyRef",
+     "hint": "reads the DB URL from a Secret"
+    },
+    {
+     "kind": "contains",
+     "path": "deploy/k8s/relay-deployment.yaml",
+     "pattern": "readinessProbe",
+     "hint": "has a readiness probe"
+    },
+    {
+     "kind": "contains",
+     "path": "deploy/k8s",
+     "pattern": "kind:\\s*Ingress",
+     "hint": "has an Ingress"
+    }
+   ]
+  },
+  {
+   "id": "c08:build",
+   "world": "cloud",
+   "mission": "c08",
+   "n": 8,
+   "zone": "k8s",
+   "missionTitle": "Scaling on Kubernetes",
+   "title": "Autoscale Relay",
+   "where": "relay/deploy/k8s/",
+   "steps": [
+    "Install metrics-server in kind; add the HPA and a PDB with `minAvailable: 2`.",
+    "Load test with `hey` or `k6` against the Ingress and watch `kubectl get hpa -w`.",
+    "Note the scale-up and scale-down timings in `notes/cloud-08.md`."
+   ],
+   "done": "Under load Relay scales up, and back down after the load stops.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "deploy/k8s/relay-hpa.yaml",
+     "pattern": "HorizontalPodAutoscaler",
+     "hint": "has an HPA"
+    },
+    {
+     "kind": "contains",
+     "path": "deploy/k8s",
+     "pattern": "PodDisruptionBudget",
+     "hint": "has a PDB"
+    },
+    {
+     "kind": "file",
+     "path": "notes/cloud-08.md"
+    }
+   ]
+  },
+  {
+   "id": "c09:build",
+   "world": "cloud",
+   "mission": "c09",
+   "n": 9,
+   "zone": "aws",
+   "missionTitle": "CI/CD with GitHub Actions",
+   "title": "Relay's pipeline",
+   "where": "relay/.github/workflows/",
+   "steps": [
+    "`ci.yml`: vet, race tests, Prism build, Trivy scan on every PR.",
+    "`release.yml` on main: build and push `ghcr.io/<you>/relay:sha-${{ github.sha }}`.",
+    "Protect main so merges require green CI."
+   ],
+   "done": "A pull request shows green checks, and a merge publishes a SHA-tagged image.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": ".github/workflows/ci.yml",
+     "pattern": "pull_request",
+     "hint": "runs on pull requests"
+    },
+    {
+     "kind": "contains",
+     "path": ".github/workflows/ci.yml",
+     "pattern": "go test.*-race",
+     "hint": "runs race tests"
+    },
+    {
+     "kind": "contains",
+     "path": ".github/workflows",
+     "pattern": "permissions:",
+     "hint": "sets token permissions"
+    }
+   ]
+  },
+  {
+   "id": "c10:build",
+   "world": "cloud",
+   "mission": "c10",
+   "n": 10,
+   "zone": "aws",
+   "missionTitle": "AWS foundations",
+   "title": "Plan the AWS layout",
+   "where": "relay/infra/README.md",
+   "steps": [
+    "Choose a region and two AZs; carve 10.0.0.0/16 into 2 public and 2 private subnets with your `cidr split` tool.",
+    "List each security group and exactly which port and source it allows.",
+    "Write the IAM task role policy (least privilege) to `infra/relay-task-policy.json`."
+   ],
+   "done": "Someone else could build your network from the README alone.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "infra/README.md",
+     "pattern": "10\\.0\\.",
+     "hint": "plans the VPC ranges"
+    },
+    {
+     "kind": "contains",
+     "path": "infra/relay-task-policy.json",
+     "pattern": "\"Version\":\\s*\"2012-10-17\"",
+     "hint": "has an IAM policy"
+    },
+    {
+     "kind": "contains",
+     "path": "infra/relay-task-policy.json",
+     "pattern": "^(?![\\s\\S]*\"Action\":\\s*\"\\*\")",
+     "hint": "has no wildcard Action"
+    }
+   ]
+  },
+  {
+   "id": "c11:build",
+   "world": "cloud",
+   "mission": "c11",
+   "n": 11,
+   "zone": "aws",
+   "missionTitle": "Running apps on AWS",
+   "title": "Deployment design doc",
+   "where": "relay/infra/DESIGN.md",
+   "steps": [
+    "Choose ECS Fargate or EKS for Relay and justify it in three bullet points.",
+    "Diagram ALB → Relay → RDS, Prism on S3 + CloudFront, secrets from Secrets Manager.",
+    "Estimate a monthly bill with the AWS Pricing Calculator and paste the link."
+   ],
+   "done": "Your design doc names every service, why it's there, and what it costs.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "infra/DESIGN.md"
+    },
+    {
+     "kind": "contains",
+     "path": "infra/DESIGN.md",
+     "pattern": "Fargate|EKS",
+     "hint": "chooses a compute platform"
+    },
+    {
+     "kind": "contains",
+     "path": "infra/DESIGN.md",
+     "pattern": "calculator\\.aws",
+     "hint": "links a cost estimate"
+    }
+   ]
+  },
+  {
+   "id": "c12:build",
+   "world": "cloud",
+   "mission": "c12",
+   "n": 12,
+   "zone": "aws",
+   "missionTitle": "Infrastructure as code with Terraform",
+   "title": "Launchpad in code",
+   "where": "relay/infra/*.tf",
+   "steps": [
+    "Provider, remote state backend, VPC (or the terraform-aws-modules/vpc module), the hardened uploads bucket.",
+    "ECR repository, ECS cluster and a Fargate service for Relay behind an ALB (or EKS if you chose it).",
+    "`terraform fmt` and `terraform validate` in CI; `plan` on PRs, `apply` on main with OIDC."
+   ],
+   "done": "`terraform plan` in a fresh account shows your entire stack, and nothing in AWS was created by hand.",
+   "xp": 75,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "infra",
+     "pattern": "backend\\s+\"s3\"",
+     "hint": "uses a remote S3 backend"
+    },
+    {
+     "kind": "contains",
+     "path": "infra",
+     "pattern": "aws_s3_bucket_public_access_block",
+     "hint": "blocks public bucket access"
+    },
+    {
+     "kind": "cmd",
+     "run": "terraform fmt -check -recursive",
+     "hint": "is formatted"
+    }
+   ]
+  },
+  {
+   "id": "d01:build",
+   "world": "design",
+   "mission": "d01",
+   "n": 1,
+   "zone": "blocks",
+   "missionTitle": "How to design a system",
+   "title": "Relay's requirements doc",
+   "where": "relay/design/00-requirements.md",
+   "steps": [
+    "List functional and non-functional requirements for 'Relay for 1M users'.",
+    "Write the access patterns: which reads and writes, how often, how big.",
+    "Name the three biggest risks you expect."
+   ],
+   "done": "A teammate could critique your design from this document alone.",
+   "xp": 50,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "design/00-requirements.md",
+     "pattern": "non-functional",
+     "flags": "i",
+     "hint": "lists non-functional requirements"
+    },
+    {
+     "kind": "contains",
+     "path": "design/00-requirements.md",
+     "pattern": "p9[59]|latency",
+     "flags": "i",
+     "hint": "states a latency target"
+    }
+   ]
+  },
+  {
+   "id": "d02:build",
+   "world": "design",
+   "mission": "d02",
+   "n": 2,
+   "zone": "blocks",
+   "missionTitle": "Numbers every engineer should know",
+   "title": "Capacity estimate",
+   "where": "relay/design/01-estimates.md",
+   "steps": [
+    "Estimate average and peak QPS for reads, writes and WebSocket connections at 1M and 10M users.",
+    "Estimate storage per year for cards, activity and uploads.",
+    "Conclude: which component hits its limit first?"
+   ],
+   "done": "You can say, with numbers, why one database won't hold 10M users' activity for three years.",
+   "xp": 55,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "design/01-estimates.md",
+     "pattern": "86,?400",
+     "hint": "converts per-day to per-second"
+    },
+    {
+     "kind": "contains",
+     "path": "design/01-estimates.md",
+     "pattern": "peak",
+     "flags": "i",
+     "hint": "estimates a peak"
+    }
+   ]
+  },
+  {
+   "id": "d03:build",
+   "world": "design",
+   "mission": "d03",
+   "n": 3,
+   "zone": "blocks",
+   "missionTitle": "Caching",
+   "title": "Cache Relay's hot boards",
+   "where": "relay/internal/cache/lru.go",
+   "steps": [
+    "A thread-safe generic `LRU[K, V]` with TTLs and tests.",
+    "Cache-aside for `GET /boards/{id}` with `golang.org/x/sync/singleflight`, invalidated on every card write.",
+    "Expose hit and miss counters on /metrics."
+   ],
+   "done": "Under a load test the database sees a tiny fraction of board reads, and edits appear immediately.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/cache/lru.go",
+     "pattern": "sync\\.Mutex|sync\\.RWMutex",
+     "hint": "is thread-safe"
+    },
+    {
+     "kind": "contains",
+     "path": "internal",
+     "pattern": "singleflight",
+     "hint": "coalesces concurrent misses"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test -race ./..."
+    }
+   ]
+  },
+  {
+   "id": "d04:build",
+   "world": "design",
+   "mission": "d04",
+   "n": 4,
+   "zone": "blocks",
+   "missionTitle": "Scaling the database",
+   "title": "Replica-aware store",
+   "where": "relay/internal/store/",
+   "steps": [
+    "Accept separate `RELAY_DB_WRITER` and `RELAY_DB_READER` URLs.",
+    "Route reads to the reader except for 5 seconds after that user's last write (record it in their session).",
+    "Add a PgBouncer service to your Compose stack and point Relay at it."
+   ],
+   "done": "Reads hit the replica, yet a user always sees their own latest change.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "cmd/relay/main.go|internal/store/store.go",
+     "pattern": "RELAY_DB_READER",
+     "hint": "reads a reader URL"
+    },
+    {
+     "kind": "contains",
+     "path": "compose.yaml|docker-compose.yml",
+     "pattern": "pgbouncer",
+     "flags": "i",
+     "hint": "runs a pooler"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "d05:build",
+   "world": "design",
+   "mission": "d05",
+   "n": 5,
+   "zone": "blocks",
+   "missionTitle": "Partitioning and consistent hashing",
+   "title": "Shard the activity log",
+   "where": "relay/internal/ring/ring.go, design/05-sharding.md",
+   "steps": [
+    "Port your Ring to Go with tests (distribution and minimal movement).",
+    "Route activity writes for a board to one of N activity databases using the ring.",
+    "Document the partition key, hot-spot risks and how you'd rebalance."
+   ],
+   "done": "Adding a shard in a test moves about 1/N of keys, and your doc explains the hot-spot plan.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/ring/ring.go",
+     "pattern": "sort\\.Search|slices\\.BinarySearch",
+     "hint": "binary-searches the ring"
+    },
+    {
+     "kind": "file",
+     "path": "design/05-sharding.md"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "d06:build",
+   "world": "design",
+   "mission": "d06",
+   "n": 6,
+   "zone": "blocks",
+   "missionTitle": "Consistency, CAP and consensus",
+   "title": "Consistency decisions",
+   "where": "relay/design/06-consistency.md",
+   "steps": [
+    "For each piece of Relay data, choose strong or eventual consistency and justify it.",
+    "Describe what users see during a network partition between two regions.",
+    "Play the Raft visualization end to end and summarize leader election in five sentences."
+   ],
+   "done": "Every data type in Relay has a stated consistency choice and a reason.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "design/06-consistency.md",
+     "pattern": "eventual",
+     "flags": "i",
+     "hint": "uses eventual consistency somewhere"
+    },
+    {
+     "kind": "contains",
+     "path": "design/06-consistency.md",
+     "pattern": "partition",
+     "flags": "i",
+     "hint": "plans for partitions"
+    }
+   ]
+  },
+  {
+   "id": "d07:build",
+   "world": "design",
+   "mission": "d07",
+   "n": 7,
+   "zone": "designs",
+   "missionTitle": "Queues, streams and async work",
+   "title": "Outbox and workers",
+   "where": "relay/internal/outbox/",
+   "steps": [
+    "An `outbox(id, topic, payload, created_at, sent_at)` table written inside `MoveCard`'s transaction.",
+    "A publisher goroutine that sends unsent rows to NATS (or a Postgres LISTEN/NOTIFY channel) and marks them sent.",
+    "A notification worker that dedupes by event id."
+   ],
+   "done": "Killing Relay mid-publish never loses or double-applies a notification.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/store/schema.sql|internal/outbox",
+     "pattern": "outbox",
+     "hint": "has an outbox table"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/outbox",
+     "pattern": "sent_at",
+     "hint": "marks rows as sent"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "d08:build",
+   "world": "design",
+   "mission": "d08",
+   "n": 8,
+   "zone": "designs",
+   "missionTitle": "Rate limiting at scale",
+   "title": "Fair limits for Relay",
+   "where": "relay/internal/ratelimit/",
+   "steps": [
+    "Your token bucket per user (or IP for anonymous) in a sharded map with idle eviction.",
+    "Middleware returning 429 with `Retry-After` and `RateLimit-*` headers.",
+    "Design note: how you'd move counters to Redis for many instances."
+   ],
+   "done": "A flood from one user gets 429s while everyone else's latency stays flat.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/ratelimit",
+     "pattern": "func \\(b \\*Bucket\\) Allow",
+     "hint": "has a token bucket"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/ratelimit",
+     "pattern": "Retry-After",
+     "hint": "sends Retry-After"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test -race ./..."
+    }
+   ]
+  },
+  {
+   "id": "d09:build",
+   "world": "design",
+   "mission": "d09",
+   "n": 9,
+   "zone": "designs",
+   "missionTitle": "Design: a URL shortener",
+   "title": "Share links for Relay",
+   "where": "relay/internal/shortlink/, design/09-shortener.md",
+   "steps": [
+    "`POST /boards/{id}/share` creates a base62 short code from a sequence; `GET /s/{code}` redirects with 302.",
+    "Cache hot codes in your LRU; emit click events to the outbox.",
+    "Write the full design doc with estimates and trade-offs."
+   ],
+   "done": "Share links work, redirect fast from cache, and every click is counted without slowing the redirect.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/shortlink",
+     "pattern": "62",
+     "hint": "encodes base62"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/shortlink",
+     "pattern": "StatusFound|302",
+     "hint": "redirects with 302"
+    },
+    {
+     "kind": "file",
+     "path": "design/09-shortener.md"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "d10:build",
+   "world": "design",
+   "mission": "d10",
+   "n": 10,
+   "zone": "designs",
+   "missionTitle": "Design: Relay for a million users",
+   "title": "The capstone design doc",
+   "where": "relay/design/10-relay-at-scale.md",
+   "steps": [
+    "Full design using the seven steps: requirements, estimates, API, data, high level, deep dives, trade-offs.",
+    "Include a diagram (Mermaid or Excalidraw export) and a failure table: what happens when each component dies.",
+    "Implement a gateway prototype: a separate binary subscribing to NATS topics and holding WebSockets."
+   ],
+   "done": "A senior engineer could review your doc and find the trade-offs named, not hidden.",
+   "xp": 80,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "design/10-relay-at-scale.md"
+    },
+    {
+     "kind": "contains",
+     "path": "design/10-relay-at-scale.md",
+     "pattern": "trade-?off",
+     "flags": "i",
+     "hint": "discusses trade-offs"
+    },
+    {
+     "kind": "contains",
+     "path": "design/10-relay-at-scale.md",
+     "pattern": "failure|fails",
+     "flags": "i",
+     "hint": "has a failure analysis"
+    },
+    {
+     "kind": "file",
+     "path": "cmd/gateway/main.go"
+    }
+   ]
+  },
+  {
+   "id": "d11:build",
+   "world": "design",
+   "mission": "d11",
+   "n": 11,
+   "zone": "designs",
+   "missionTitle": "Reliability: SLOs and incidents",
+   "title": "SLOs for Relay",
+   "where": "relay/design/11-slos.md, deploy/",
+   "steps": [
+    "Define SLIs and SLOs for the API, live updates and share links.",
+    "Prometheus recording rules for success ratio and latency; a multi-window burn-rate alert.",
+    "Run a game day: break the database replica on purpose, respond, and write the postmortem."
+   ],
+   "done": "Your alerts fire on user pain, not CPU graphs, and your first postmortem has concrete action items.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "design/11-slos.md",
+     "pattern": "error budget",
+     "flags": "i",
+     "hint": "defines error budgets"
+    },
+    {
+     "kind": "contains",
+     "path": "deploy",
+     "pattern": "burn",
+     "flags": "i",
+     "hint": "alerts on burn rate"
+    },
+    {
+     "kind": "file",
+     "path": "design/postmortem-001.md"
+    }
+   ]
+  },
+  {
+   "id": "x01:build",
+   "world": "security",
+   "mission": "x01",
+   "n": 1,
+   "zone": "app",
+   "missionTitle": "Think like an attacker",
+   "title": "Relay's threat model",
+   "where": "relay/security/threat-model.md",
+   "steps": [
+    "Draw the data flow (Mermaid is fine) with trust boundaries.",
+    "A STRIDE table per boundary with a 1–5 impact and likelihood.",
+    "Pick your top five; Bastion's missions will fix them."
+   ],
+   "done": "Your top five threats are written down with owners.",
+   "xp": 50,
+   "checks": [
+    {
+     "kind": "file",
+     "path": "security/threat-model.md"
+    },
+    {
+     "kind": "contains",
+     "path": "security/threat-model.md",
+     "pattern": "Elevation of privilege|STRIDE",
+     "flags": "i",
+     "hint": "applies STRIDE"
+    },
+    {
+     "kind": "contains",
+     "path": "security/threat-model.md",
+     "pattern": "trust boundar",
+     "flags": "i",
+     "hint": "marks trust boundaries"
+    }
+   ]
+  },
+  {
+   "id": "x02:build",
+   "world": "security",
+   "mission": "x02",
+   "n": 2,
+   "zone": "app",
+   "missionTitle": "Injection",
+   "title": "Prove injection is impossible",
+   "where": "relay/internal/store/, security/",
+   "steps": [
+    "Grep Relay for `Sprintf` or `+` near SQL and convert every query to placeholders.",
+    "Add a test that searches for `x' OR '1'='1` and asserts zero results.",
+    "Add `gosec` (or `go vet` + `staticcheck`) to CI and fix its findings."
+   ],
+   "done": "The injection test passes and no query in Relay is built from strings.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/store/store_test.go",
+     "pattern": "OR '1'='1",
+     "hint": "tests an injection payload"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/store/store.go",
+     "pattern": "^(?![\\s\\S]*Sprintf\\(\"(SELECT|INSERT|UPDATE|DELETE))",
+     "flags": "i",
+     "hint": "builds no SQL with Sprintf"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "x03:build",
+   "world": "security",
+   "mission": "x03",
+   "n": 3,
+   "zone": "app",
+   "missionTitle": "XSS and the browser's defences",
+   "title": "XSS-proof Prism and Relay",
+   "where": "prism/src, relay/internal/api/middleware.go",
+   "steps": [
+    "Create a card titled `<img src=x onerror=alert(1)>` and confirm Prism shows it as text everywhere (2D and 3D labels).",
+    "Grep Prism for `dangerouslySetInnerHTML` and `innerHTML`; remove or sanitize each with DOMPurify.",
+    "Send the CSP above (plus `X-Content-Type-Options: nosniff`) from Relay."
+   ],
+   "done": "The payload card renders as plain text, and the browser console shows no CSP violations in normal use.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/api/middleware.go",
+     "pattern": "Content-Security-Policy",
+     "hint": "sends a CSP"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api/middleware.go",
+     "pattern": "frame-ancestors 'none'",
+     "hint": "blocks framing"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "x04:build",
+   "world": "security",
+   "mission": "x04",
+   "n": 4,
+   "zone": "app",
+   "missionTitle": "Attacks on login",
+   "title": "Harden Relay's login",
+   "where": "relay/internal/auth/",
+   "steps": [
+    "Per-account and per-IP limits on `/auth/login` (reuse your token bucket).",
+    "Breached-password check at signup and reset via the Pwned Passwords k-anonymity range API.",
+    "A password reset flow: hashed single-use token, 30-minute expiry, revoke all sessions on success."
+   ],
+   "done": "A scripted stuffing run gets slowed to a crawl, and the reset flow passes your tests.",
+   "xp": 60,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/auth",
+     "pattern": "api\\.pwnedpasswords\\.com/range",
+     "hint": "checks breached passwords"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/auth",
+     "pattern": "expires|ExpiresAt|expiry",
+     "flags": "i",
+     "hint": "expires reset tokens"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "x05:build",
+   "world": "security",
+   "mission": "x05",
+   "n": 5,
+   "zone": "app",
+   "missionTitle": "Broken access control",
+   "title": "One authorization layer",
+   "where": "relay/internal/authz/",
+   "steps": [
+    "`authz.Can(ctx, user, action, resource)` with board roles; every handler calls it (deny by default).",
+    "Write an IDOR test suite: user B tries every endpoint against user A's board and cards and must get 403 or 404.",
+    "Filter list endpoints by membership in SQL, not after loading."
+   ],
+   "done": "The cross-user test suite passes: nobody touches a board they aren't a member of.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/authz/authz.go",
+     "pattern": "func Can\\(",
+     "hint": "has a central <code>Can</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api",
+     "pattern": "authz\\.Can\\(",
+     "hint": "handlers call it"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api",
+     "pattern": "StatusForbidden|StatusNotFound",
+     "hint": "tests or returns 403/404"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "x06:build",
+   "world": "security",
+   "mission": "x06",
+   "n": 6,
+   "zone": "infra",
+   "missionTitle": "CSRF, CORS and cookies",
+   "title": "Correct CORS for Prism",
+   "where": "relay/internal/api/cors.go",
+   "steps": [
+    "CORS middleware with an exact allowlist from `RELAY_ALLOWED_ORIGINS`, credentials only for those origins, `Vary: Origin`.",
+    "Handle preflight `OPTIONS` with allowed methods and headers.",
+    "Tests: allowed origin, suffix trick, `null`, and no Origin at all."
+   ],
+   "done": "Prism works cross-origin, and every hostile origin in your tests is refused.",
+   "xp": 65,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/api/cors.go",
+     "pattern": "Vary",
+     "hint": "sends <code>Vary: Origin</code>"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api/cors.go",
+     "pattern": "Access-Control-Allow-Credentials",
+     "hint": "handles credentials"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/api/cors_test.go",
+     "pattern": "evil",
+     "flags": "i",
+     "hint": "tests a hostile origin"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "x07:build",
+   "world": "security",
+   "mission": "x07",
+   "n": 7,
+   "zone": "infra",
+   "missionTitle": "SSRF: when your server fetches for strangers",
+   "title": "Safe webhooks",
+   "where": "relay/internal/notify/",
+   "steps": [
+    "A `safeClient` whose `net.Dialer.Control` rejects non-public IPs, with redirects disabled and 5 s timeouts.",
+    "Only http/https URLs on ports 80/443.",
+    "Tests using `localhost`, `169.254.169.254` and a hostname that resolves to 127.0.0.1."
+   ],
+   "done": "No webhook can reach loopback, private ranges or the metadata service, and your tests prove it.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/notify",
+     "pattern": "Control:",
+     "hint": "checks IPs in the dialer"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/notify",
+     "pattern": "IsPrivate\\(\\)",
+     "hint": "blocks private ranges"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/notify",
+     "pattern": "CheckRedirect",
+     "hint": "controls redirects"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "x08:build",
+   "world": "security",
+   "mission": "x08",
+   "n": 8,
+   "zone": "infra",
+   "missionTitle": "Secrets and cryptography you'll actually use",
+   "title": "Signed webhooks and no secrets in git",
+   "where": "relay/internal/notify/, .gitignore",
+   "steps": [
+    "Sign every webhook with `X-Relay-Signature: t=<unix>,v1=<hmac(t.body)>`; document verification for receivers.",
+    "Per-receiver secrets generated with `crypto/rand`, stored encrypted, rotatable.",
+    "Run `gitleaks detect` on the repo's history and fix anything it finds (rotate leaked secrets)."
+   ],
+   "done": "Receivers reject tampered or replayed webhooks, and gitleaks finds nothing.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "internal/notify",
+     "pattern": "hmac\\.New\\(sha256\\.New",
+     "hint": "signs with HMAC-SHA256"
+    },
+    {
+     "kind": "contains",
+     "path": "internal/notify",
+     "pattern": "X-Relay-Signature",
+     "hint": "sends a signature header"
+    },
+    {
+     "kind": "cmd",
+     "run": "go test ./..."
+    }
+   ]
+  },
+  {
+   "id": "x09:build",
+   "world": "security",
+   "mission": "x09",
+   "n": 9,
+   "zone": "infra",
+   "missionTitle": "Hardening containers and clusters",
+   "title": "Restricted Relay",
+   "where": "relay/deploy/k8s/",
+   "steps": [
+    "Label the namespace `pod-security.kubernetes.io/enforce: restricted` and fix whatever it rejects.",
+    "Default-deny NetworkPolicies plus explicit allows (ingress from the Ingress controller, egress to Postgres, DNS and 443).",
+    "A ServiceAccount with `automountServiceAccountToken: false`."
+   ],
+   "done": "Relay runs under the restricted standard, and `kubectl exec` finds no shell.",
+   "xp": 70,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": "deploy/k8s",
+     "pattern": "readOnlyRootFilesystem:\\s*true",
+     "hint": "uses a read-only filesystem"
+    },
+    {
+     "kind": "contains",
+     "path": "deploy/k8s",
+     "pattern": "kind:\\s*NetworkPolicy",
+     "hint": "has NetworkPolicies"
+    },
+    {
+     "kind": "contains",
+     "path": "deploy/k8s",
+     "pattern": "enforce:\\s*restricted",
+     "hint": "enforces the restricted standard"
+    }
+   ]
+  },
+  {
+   "id": "x10:build",
+   "world": "security",
+   "mission": "x10",
+   "n": 10,
+   "zone": "infra",
+   "missionTitle": "Supply chain and security in CI",
+   "title": "Relay's security pipeline",
+   "where": "relay/.github/workflows/security.yml",
+   "steps": [
+    "govulncheck, gitleaks, gosec and a Trivy image scan on every PR; fail on HIGH/CRITICAL.",
+    "Dependabot (or Renovate) for Go modules, npm, Docker and GitHub Actions.",
+    "Generate an SBOM and sign release images with cosign keyless signing."
+   ],
+   "done": "A test PR that adds a fake AWS key is blocked, and a vulnerable dependency fails CI.",
+   "xp": 75,
+   "checks": [
+    {
+     "kind": "contains",
+     "path": ".github/workflows/security.yml",
+     "pattern": "govulncheck",
+     "hint": "runs govulncheck"
+    },
+    {
+     "kind": "contains",
+     "path": ".github/workflows/security.yml",
+     "pattern": "gitleaks",
+     "hint": "scans for secrets"
+    },
+    {
+     "kind": "file",
+     "path": ".github/dependabot.yml|renovate.json"
+    },
+    {
+     "kind": "cmd",
+     "run": "go vet ./..."
+    }
+   ]
+  }
+ ]
+}
